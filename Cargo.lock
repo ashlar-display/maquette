@@ -25,18 +25,18 @@ dependencies = [
 
 [[package]]
 name = "hdmi-hal"
-version = "0.7.0"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f6f586de7562829805e036c9d35d5ccc67949933c6112240c03fbb6e30e0f09"
+checksum = "1bf891d591d41dbdfeb170ac3e0019a32ef6a8e1afa6ad09c2c1d766ceaa4866"
 dependencies = [
  "display-types",
 ]
 
 [[package]]
 name = "hdmi-hal-async"
-version = "0.4.0"
+version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "223a44cef55d956a2d7b333dbd30734b2571a1aea884e6fe6b99780f41eb8017"
+checksum = "3104a428066432a9e54264f551bf08146d2c5d316f513e3b901ed21345fc47b5"
 dependencies = [
  "display-types",
  "hdmi-hal",
@@ -44,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "maquette"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "critical-section",
  "hdmi-hal",
@@ -54,6 +54,6 @@ dependencies = [
 
 [[package]]
 name = "pollster"
-version = "0.4.0"
+version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f3a9f18d041e6d0e102a0a46750538147e5e8992d3b4873aaafee2520b00ce3"
+checksum = "7e9b9cf600136f5b976fbc5727d58c26e1ecab8ee23088d44ef1c7af793550ab"

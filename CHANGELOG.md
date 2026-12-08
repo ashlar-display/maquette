@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-08
+
+### Changed
+
+- **The README, roadmap and `doc/architecture.md` describe the released crate**: the
+  README's status no longer says the crate is before its first release, its "Verifying
+  releases" section says how 0.1.0 and later releases were and are uploaded, and the
+  architecture document describes how the crate works rather than a design to be built.
+
+### Internal
+
+- **The tests' `pollster` dev-dependency moved from 0.4 to 1.0**; `block_on` is
+  unchanged, and 1.0 needs Rust 1.69, within this crate's MSRV.
+- **Release Prep calls the shared workflow in `ashlar-display/.github`** (pinned to v1.0.0),
+  which the crates keep in one place. Besides `cargo semver-checks`, it finds breaking changes
+  that the check cannot see: a public dependency whose requirement no longer accepts a release
+  the last one accepted, and a `### Breaking changes` heading under `[Unreleased]`; either one
+  makes the release at least minor. A requested minor bump is no longer refused for a breaking
+  change, and the checkout keeps no git credentials while the crate builds.
+
 ## [0.1.0] - 2026-11-21
 
 ### Added
