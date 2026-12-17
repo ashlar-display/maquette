@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Internal
+
+- Coverage runs in its own `coverage.yml`.
+- Release Tag and Publish use the shared workflows from `ashlar-display/.github`. Release
+  Tag waits for CI, coverage and fuzzing; publish runs `ci.yml` itself on the release
+  tag and refuses a git dependency. Releases verify with `gh attestation verify` as before.
+
 ## [0.1.1] - 2026-12-08
 
 ### Changed
