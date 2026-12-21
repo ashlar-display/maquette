@@ -1,6 +1,6 @@
 [package]
 name = "maquette"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 description = "A simulated HDMI sink for tests: SCDC and EDID registers, a DDC bus, a PHY and a clock under deterministic time, with faults and conformance checks for hdmi-hal's traits"
@@ -24,8 +24,8 @@ std = ["critical-section/std"]
 async = ["dep:hdmi-hal-async"]
 
 [dependencies]
-hdmi-hal = { version = "0.7", default-features = false }
-hdmi-hal-async = { version = "0.4", default-features = false, optional = true }
+hdmi-hal = { version = "0.8", default-features = false }
+hdmi-hal-async = { version = "0.5", default-features = false, optional = true }
 critical-section = "1.2"
 
 [dev-dependencies]
