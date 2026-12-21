@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Internal
 
+- Fuzzing runs the shared workflow in `ashlar-display/.github`: the corpus commit is signed,
+  and it replaces the target's corpus, so inputs that minimisation drops are removed.
+- The fuzz corpus that earlier corpus PRs wrote to `fuzz/corpus/` is moved to
+  `fuzz/corpus/bench/`, where the fuzzer reads it.
 - Coverage runs the shared steps in `ashlar-display/.github`, and the ratchet commit is signed.
 - Coverage runs in its own `coverage.yml`.
 - Release Tag and Publish use the shared workflows from `ashlar-display/.github`. Release
