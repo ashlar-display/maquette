@@ -23,6 +23,6 @@ jobs:
     permissions:
       contents: write # the corpus branch
       pull-requests: write # the corpus PR
-    uses: ashlar-display/.github/.github/workflows/fuzz.yml@668630f4203b6b93799e2b76235e847e92105bd6 # v1.4.1
+    uses: ashlar-display/.github/.github/workflows/fuzz.yml@34142235261e94b590112ecd04a9f02c2044a14e # v1.4.2
     with:
       targets: '["bench"]'
