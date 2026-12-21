@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **Requires hdmi-hal 0.8 and hdmi-hal-async 0.5** (the requirements were `0.7` and `0.4`).
+  maquette's API is made of their types, so a project using it moves to these releases, and
+  through them to display-types 0.8.
+
 ### Internal
 
 - Fuzzing runs the shared workflow in `ashlar-display/.github`: the corpus commit is signed,

@@ -40,9 +40,9 @@ checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 
 [[package]]
 name = "display-types"
-version = "0.5.1"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2a14d4076790bab27f37a48c0e8fb29993ec8254effcb930b9dab9df29040e2"
+checksum = "8c1395c0573b9aeb501f48de066c86a5a347fd0530813f9086e08d17ecd6f07e"
 dependencies = [
  "bitflags",
 ]
@@ -66,9 +66,9 @@ dependencies = [
 
 [[package]]
 name = "hdmi-hal"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f6f586de7562829805e036c9d35d5ccc67949933c6112240c03fbb6e30e0f09"
+checksum = "fe6a7fc479c5c14f8702d8caf273dfb310dc7d51555ad82f20087861774eb0b3"
 dependencies = [
  "display-types",
 ]
