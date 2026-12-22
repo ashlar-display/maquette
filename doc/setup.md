@@ -101,3 +101,12 @@ version count as uncovered lines. A newer Rust or cargo-llvm-cov can also count 
 differently, so measure with the versions CI's coverage job reports (its log names both);
 if the same code then measures lower, lower the baseline to that measurement, since the
 ratchet only raises it.
+
+## Mutation testing
+
+```sh
+cargo install cargo-mutants --locked
+cargo mutants --all-features
+```
+
+The results go to `mutants.out/`. See [testing.md](testing.md#mutation-testing).
