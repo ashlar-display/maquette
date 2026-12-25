@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false # create-pull-request authenticates with its own token
 
       # The steps are shared by the crates, in ashlar-display/.github.
-      - uses: ashlar-display/.github/.github/actions/coverage@38b97ad99473ef2ab736e3f250354449cbbe0698 # v1.3.0
+      - uses: ashlar-display/.github/.github/actions/coverage@4e94b155109da6b7bbb23e53fe9564c89f69e670 # v1.5.0
         with:
           # What std and the async handles add is only compiled with their features; measure
           # them too, so the baseline covers them. The three runs are merged into one report.
