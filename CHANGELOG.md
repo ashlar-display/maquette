@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The README says releases are built and attested**, where it still said they will be.
+
 ### Internal
 
 - Mutation testing (cargo-mutants) runs the shared workflow in `ashlar-display/.github`: on
