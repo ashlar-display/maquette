@@ -190,7 +190,7 @@ decoding, its EDID policy, CEC), and real hardware. See
 
 ## Verifying releases
 
-Releases will be built on GitHub Actions and attested with
+Releases are built on GitHub Actions and attested with
 [SLSA Build Level 2](https://slsa.dev) provenance. To verify a release `.crate` against its
 signed provenance, install the [GitHub CLI](https://cli.github.com/) and run:
 
