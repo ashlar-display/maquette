@@ -776,6 +776,50 @@ fn a_sink_that_keeps_its_status_keeps_its_training_across_an_hpd_low() {
     assert_eq!(&counters(&bench)[..2], [3, 0x80]);
 }
 
+#[test]
+fn a_check_within_a_read_adds_rsed_update_to_a_set_ced_update() {
+    let config = FRL_SINK.with_during_read(DuringRead::Moving);
+    let bench = trained(config, HdmiForumFrl::Rate6Gbps4Lanes, 0x03);
+    bench.set_character_errors(
+        ErrorRates::NONE
+            .with_lane0(1_000_000)
+            .with_rs_corrections(1_000_000),
+    );
+    // A read across the 1 s check, CED_Update set by then.
+    let start = maquette::Timestamp::from_micros(999_700);
+    bench.advance(start.saturating_duration_since(bench.now()));
+    bench.preset_scdc(0x10, 0x02);
+    let mut read = [0u8; 11];
+    bench.ddc().write_read(SCDC, &[0x50], &mut read).unwrap();
+    bench.advance(MS);
+    assert_eq!(training(&bench).0 & 0x42, 0x42);
+}
+
+#[test]
+fn the_corrections_count_only_with_the_frl_lanes_locked() {
+    let bench = Bench::new(FRL_SINK, &[]).unwrap();
+    bench
+        .phy()
+        .set_frl_rate(HdmiForumFrl::Rate6Gbps4Lanes)
+        .unwrap();
+    bench.set_character_errors(ErrorRates::NONE.with_rs_corrections(1_000_000));
+    bench.advance(Duration::from_millis(5));
+    assert_eq!(&counters(&bench)[9..], [0, 0]);
+}
+
+#[test]
+fn a_3_lane_rate_drops_lane_3_from_the_checksum() {
+    // Lane 3 keeps its count, and Config_1 then names a 3-lane rate.
+    let bench = trained(FRL_SINK, HdmiForumFrl::Rate6Gbps4Lanes, 0x03);
+    bench.set_character_errors(ErrorRates::NONE.with_lane3(5_000));
+    bench.advance(Duration::from_millis(2));
+    bench.set_character_errors(ErrorRates::NONE);
+    bench.ddc().write(SCDC, &[0x31, 0x02]).unwrap();
+    let bytes = counters(&bench);
+    assert_eq!(bytes[7], 10);
+    assert_eq!(sum(&bytes[..7]), 0);
+}
+
 /// Every FRL rate, with its `FRL_Rate` value.
 const RATES: [(HdmiForumFrl, u8); 6] = [
     (HdmiForumFrl::Rate3Gbps3Lanes, 1),

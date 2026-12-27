@@ -424,3 +424,76 @@ fn a_check_within_a_moving_read_sets_its_flag_at_the_next_event() {
     assert_eq!(set_at.len(), 1);
     assert!(set_at[0] >= 1_000_000, "{set_at:?}");
 }
+
+/// Reads the counters across the 1 s check, `Update_0` holding `update` by then, and lets
+/// the next event come.
+fn read_across_the_first_check(bench: &Bench<'_>, update: u8) {
+    let start = maquette::Timestamp::from_micros(999_700);
+    bench.advance(start.saturating_duration_since(bench.now()));
+    bench.preset_scdc(0x10, update);
+    read_counters(bench);
+    bench.advance(MS);
+}
+
+#[test]
+fn a_flag_from_a_check_within_a_read_is_written_only_if_not_already_set() {
+    let config = SinkConfig::new().with_during_read(DuringRead::Moving);
+    // With no other flag set, it is written.
+    let bench = locked(config);
+    bench.set_character_errors(FAST);
+    read_across_the_first_check(&bench, 0x00);
+    assert_eq!(bench.sink().update_0(), Some(0x02));
+    // Already set: nothing to write.
+    let bench = locked(config);
+    bench.set_character_errors(FAST);
+    read_across_the_first_check(&bench, 0x02);
+    let rewrites = bench.transcript().any(|record| {
+        matches!(
+            record.event,
+            Event::Register {
+                reg: 0x10,
+                from: 0x02,
+                to: 0x02,
+                by: Actor::Sink,
+                ..
+            }
+        )
+    });
+    assert!(!rewrites);
+}
+
+#[test]
+fn a_flag_already_set_is_not_written_again_by_a_later_check() {
+    let bench = locked(SinkConfig::new());
+    // Each second's rise is enough to set it.
+    bench.set_character_errors(ErrorRates::NONE.with_lane0(1_000));
+    bench.advance(Duration::from_secs(3));
+    assert!(ced_update(&bench));
+    let rewrites = bench.transcript().any(|record| {
+        matches!(
+            record.event,
+            Event::Register { reg: 0x10, from, to, by: Actor::Sink, .. } if from == to
+        )
+    });
+    assert!(!rewrites);
+}
+
+#[test]
+fn a_saturated_counter_does_not_set_ced_update_again() {
+    let bench = locked(SinkConfig::new());
+    bench.set_character_errors(FAST);
+    bench.advance(SECOND);
+    assert_eq!(count(&bench, 0), (0x7FFF, true));
+    bench.ddc().write(SCDC, &[0x10, 0x02]).unwrap();
+    bench.advance(Duration::from_secs(3));
+    assert!(!ced_update(&bench));
+}
+
+#[test]
+fn a_slow_rise_sets_nothing_while_rsed_update_is_set() {
+    let bench = locked(SinkConfig::new());
+    bench.preset_scdc(0x10, 0x40);
+    bench.set_character_errors(ErrorRates::NONE.with_lane0(1));
+    bench.advance(Duration::from_secs(10));
+    assert!(!ced_update(&bench));
+}
