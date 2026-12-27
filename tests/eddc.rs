@@ -174,6 +174,16 @@ fn a_segment_counts_as_present_when_either_store_has_it() {
 }
 
 #[test]
+fn a_sink_has_the_segment_pointer_unless_built_without_it() {
+    assert!(SinkConfig::new().has_segment_pointer());
+    assert!(
+        !SinkConfig::new()
+            .without_segment_pointer()
+            .has_segment_pointer()
+    );
+}
+
+#[test]
 fn reads_past_the_store_fill_with_0xff_by_default() {
     let edid: [u8; 128] = store();
     let bench = bench(SinkConfig::new(), &edid);

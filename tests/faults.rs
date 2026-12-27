@@ -127,6 +127,13 @@ fn a_nack_partway_through_a_read_falls_on_its_address_byte() {
     // The sink sent nothing: its offset is where the write set it.
     bench.ddc().read(EDID, &mut buf[..1]).unwrap();
     assert_eq!(buf[0], 0x10);
+    // The same for a read with no write before it.
+    bench
+        .schedule(fail(NACK_DATA).at(Point::Partway { byte: 3 }))
+        .unwrap();
+    assert!(bench.ddc().read(EDID, &mut buf).is_err());
+    bench.ddc().read(EDID, &mut buf[..1]).unwrap();
+    assert_eq!(buf[0], 0x11);
 }
 
 #[test]
