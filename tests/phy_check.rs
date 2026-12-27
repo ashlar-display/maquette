@@ -121,6 +121,8 @@ enum Flaw {
     IgnoresScrambling,
     /// `configure` takes 148 500 kHz at 1/10, whatever it is asked.
     IgnoresRate,
+    /// `set_frl_rate` enters FRL at 3 lanes of 3 Gbps, whatever rate it is asked for.
+    IgnoresFrlRate,
 }
 
 /// The bench's PHY with one flaw.
@@ -226,6 +228,11 @@ impl PhyPower for Broken<'_> {
 impl FrlPhy for Broken<'_> {
     type Error = Kind;
     fn set_frl_rate(&mut self, rate: HdmiForumFrl) -> Result<(), Kind> {
+        let rate = if self.flaw == Flaw::IgnoresFrlRate && rate != HdmiForumFrl::NotSupported {
+            HdmiForumFrl::Rate3Gbps3Lanes
+        } else {
+            rate
+        };
         let result = kind(self.inner.set_frl_rate(rate));
         self.in_frl = result.is_ok() && rate != HdmiForumFrl::NotSupported;
         result
@@ -395,6 +402,36 @@ fn a_phy_whose_configure_ignores_the_rate_is_caught() {
             "{point:?}: {failures:?}"
         );
     }
+}
+
+#[test]
+fn a_phy_that_enters_frl_at_the_wrong_rate_is_caught() {
+    let failures = failures(Flaw::IgnoresFrlRate, PhySettings::DEFAULT);
+    assert!(
+        failures.iter().any(|&failure| matches!(
+            failure,
+            PhyFailure::Line {
+                point: PhyPoint::EnterFrl,
+                found: Line::Frl {
+                    rate: HdmiForumFrl::Rate3Gbps3Lanes,
+                    ..
+                },
+            }
+        )),
+        "{failures:?}"
+    );
+}
+
+#[test]
+fn a_scrambler_for_high_rates_only_must_scramble_at_high_rates() {
+    let caps = TmdsPhyCapabilities::new(600_000).with_scrambling(true);
+    let bench = Bench::builder(&[]).phy_capabilities(caps).build().unwrap();
+    let mut phy = broken(&bench, Flaw::RefusesScrambling);
+    let report = PhyCheck::new(config(true), &bench).run_tmds(&mut phy);
+    assert!(report.failures().any(|failure| *failure
+        == PhyFailure::Failed {
+            point: PhyPoint::ScramblerOnStopped
+        }));
 }
 
 #[test]
