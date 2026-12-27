@@ -5,9 +5,9 @@ use core::time::Duration;
 
 use maquette::hdmi_hal::ddc::SCDC;
 use maquette::{
-    Action, Bench, CedRead, DdcBus, DuringRead, EqParams, ErrorRates, Event, FrlOutput, FrlPass,
-    FrlPhy, HdmiForumFrl, HpdReset, LaneLimits, LanePatterns, LinkLanes, LtpPattern, RegisterGroup,
-    SinkConfig, Trigger, TxFfeLevel, When,
+    Action, Actor, Bench, CedRead, DdcBus, DuringRead, EqParams, ErrorRates, Event, FrlOutput,
+    FrlPass, FrlPhy, HdmiForumFrl, HpdReset, LaneLimits, LanePatterns, LinkLanes, LtpPattern,
+    RegisterGroup, SinkConfig, Trigger, TxFfeLevel, When,
 };
 
 const MS: Duration = Duration::from_millis(1);
@@ -758,4 +758,116 @@ fn a_lane_needing_more_txffe_after_the_pass_relocks_once_the_source_applies_it()
     bench.phy().adjust_equalization(eq).unwrap();
     bench.advance(MS);
     assert_eq!(bench.sink().status_flags_0(), Some(0x5E));
+}
+
+/// Every FRL rate, with its `FRL_Rate` value.
+const RATES: [(HdmiForumFrl, u8); 6] = [
+    (HdmiForumFrl::Rate3Gbps3Lanes, 1),
+    (HdmiForumFrl::Rate6Gbps3Lanes, 2),
+    (HdmiForumFrl::Rate6Gbps4Lanes, 3),
+    (HdmiForumFrl::Rate8Gbps4Lanes, 4),
+    (HdmiForumFrl::Rate10Gbps4Lanes, 5),
+    (HdmiForumFrl::Rate12Gbps4Lanes, 6),
+];
+
+#[test]
+fn a_sink_trains_at_its_maximum_at_every_rate() {
+    for (rate, value) in RATES {
+        let config = SinkConfig::new().with_max_frl_rate(Some(rate));
+        let bench = trained(config, rate, value);
+        let locked = if value >= 3 { 0x5E } else { 0x4E };
+        assert_eq!(bench.sink().status_flags_0(), Some(locked), "{rate:?}");
+    }
+}
+
+/// The sink's writes that left a register as it was.
+fn unchanged_sink_writes(bench: &Bench<'_>) -> Vec<(u8, u8)> {
+    bench
+        .transcript()
+        .filter_map(|record| match record.event {
+            Event::Register {
+                reg,
+                from,
+                to,
+                by: Actor::Sink,
+                ..
+            } if from == to => Some((reg, to)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn training_writes_a_sink_register_only_when_it_changes() {
+    let bench = trained(FRL_SINK, HdmiForumFrl::Rate6Gbps4Lanes, 0x03);
+    assert_eq!(unchanged_sink_writes(&bench), []);
+}
+
+#[test]
+fn frl_start_waits_for_the_lanes_to_lock() {
+    let bench = Bench::new(FRL_SINK, &[]).unwrap();
+    train_to_patterns(&bench, HdmiForumFrl::Rate6Gbps4Lanes, 0x03);
+    bench.advance(MS);
+    assert_eq!(training(&bench), (0x20, 0, 0), "the pass");
+    // The source clears FLT_update and goes on sending the patterns: no lock, no FRL_start.
+    clear_flt_update(&bench);
+    bench.advance(Duration::from_millis(10));
+    assert_eq!(training(&bench).0 & 0x10, 0);
+}
+
+#[test]
+fn a_preset_frl_start_is_left_set_when_the_sink_starts() {
+    let bench = Bench::new(FRL_SINK, &[]).unwrap();
+    train_to_patterns(&bench, HdmiForumFrl::Rate6Gbps4Lanes, 0x03);
+    bench.advance(MS);
+    bench.phy().send_ltp(LanePatterns::default()).unwrap();
+    bench.advance(MS);
+    bench.preset_scdc(0x10, 0x10);
+    assert_eq!(training(&bench).0 & 0x10, 0x10);
+}
+
+#[test]
+fn at_3_lanes_a_lane_3_request_brings_no_lower_rate_request() {
+    let bench = Bench::new(FRL_SINK, &[]).unwrap();
+    let start = bench.now();
+    train_to_patterns(&bench, HdmiForumFrl::Rate6Gbps3Lanes, 0x02);
+    bench
+        .phy()
+        .send_ltp(LanePatterns {
+            lane3: None,
+            ..REQUESTED
+        })
+        .unwrap();
+    // Leave FLT_update set past the whole LTS:3 time: lanes 0-2 pass, and lane 3, though
+    // the sink's requests name it, is not judged.
+    bench.preset_scdc(0x10, 0x20);
+    advance_to(&bench, start, 400);
+    clear_flt_update(&bench);
+    assert_eq!(training(&bench), (0, 0x65, 0x87), "no lower-rate request");
+}
+
+#[test]
+fn lanes_count_nothing_before_their_lock_is_due() {
+    for (rate, value) in [
+        (HdmiForumFrl::Rate6Gbps3Lanes, 0x02),
+        (HdmiForumFrl::Rate6Gbps4Lanes, 0x03),
+    ] {
+        let bench = Bench::new(FRL_SINK, &[]).unwrap();
+        train_to_patterns(&bench, rate, value);
+        bench.advance(MS);
+        bench.phy().send_ltp(LanePatterns::default()).unwrap();
+        bench.set_character_errors(ErrorRates::all(10_000));
+        let stopped = bench.now();
+        // An event before the lock, then one advance across it.
+        bench.advance(MS / 2);
+        bench.advance(Duration::from_millis(10));
+        let locked_for = bench.now().saturating_duration_since(stopped) - MS;
+        let bytes = counters(&bench);
+        let lane0 = u16::from_le_bytes([bytes[0], bytes[1] & 0x7F]);
+        assert_eq!(u128::from(lane0), 10 * locked_for.as_micros() / 1_000);
+        // At 3 lanes, lane 3 counts nothing, even as the others lock within an advance.
+        if value == 0x02 {
+            assert_eq!(&bytes[7..9], [0, 0]);
+        }
+    }
 }

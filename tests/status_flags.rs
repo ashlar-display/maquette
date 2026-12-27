@@ -171,6 +171,22 @@ fn an_unplugged_sink_receives_nothing() {
 }
 
 #[test]
+fn a_new_tmds_rate_restarts_the_lane_locks() {
+    let bench = Bench::new(SinkConfig::new(), &[]).unwrap();
+    bench.set_line(TMDS_297);
+    bench.advance(MS);
+    assert_eq!(bench.sink().status_flags_0(), Some(0x0F));
+    bench.set_line(Line::Tmds {
+        character_rate_khz: 148_500,
+        ratio: TmdsClockRatio::Div10,
+        scrambled: false,
+    });
+    assert_eq!(bench.sink().status_flags_0(), Some(0x01));
+    bench.advance(MS);
+    assert_eq!(bench.sink().status_flags_0(), Some(0x0F));
+}
+
+#[test]
 fn a_sink_with_a_maximum_tmds_rate_locks_nothing_above_it() {
     let config = SinkConfig::new().with_max_tmds_rate_khz(Some(340_000));
     assert_eq!(config.max_tmds_rate_khz(), Some(340_000));
