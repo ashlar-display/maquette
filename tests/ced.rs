@@ -138,6 +138,10 @@ fn the_counters_reset_as_hpd_falls_by_default() {
     bench.set_hpd(true);
     bench.advance(MS);
     assert_eq!(count(&bench, 0), (5, true));
+    // It counts on from there, whatever the other groups reset.
+    bench.set_character_errors(ErrorRates::all(1_000));
+    bench.advance(Duration::from_millis(5));
+    assert_eq!(count(&bench, 0), (10, true));
 }
 
 #[test]

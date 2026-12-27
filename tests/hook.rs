@@ -116,6 +116,8 @@ fn a_sink_that_loses_its_lock_when_rewritten() {
     let bench = Bench::builder(&[]).scdc_hook(&mut hook).build().unwrap();
     let bus = bench.ddc();
     bus.write(SCDC, &[0x20, 0x03]).unwrap();
+    // A rewrite before there is a lock has no status to clear: the sink writes nothing.
+    bus.write(SCDC, &[0x20, 0x03]).unwrap();
     bench.set_line(TMDS_594);
     bench.advance(Duration::from_millis(1));
     assert_eq!(bench.sink().scrambling_status(), Some(1));

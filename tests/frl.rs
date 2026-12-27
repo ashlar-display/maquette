@@ -760,6 +760,22 @@ fn a_lane_needing_more_txffe_after_the_pass_relocks_once_the_source_applies_it()
     assert_eq!(bench.sink().status_flags_0(), Some(0x5E));
 }
 
+#[test]
+fn a_sink_that_keeps_its_status_keeps_its_training_across_an_hpd_low() {
+    // Config kept too, as its reset writes FRL_Rate 0; the other groups still reset.
+    let config = FRL_SINK
+        .with_hpd_reset(RegisterGroup::Status, HpdReset::Never)
+        .with_hpd_reset(RegisterGroup::Config, HpdReset::Never);
+    let bench = trained(config, HdmiForumFrl::Rate6Gbps4Lanes, 0x03);
+    bench.hpd_pulse(MS);
+    bench.advance(MS);
+    assert_eq!(bench.sink().status_flags_0(), Some(0x5E));
+    // Still locked: the lanes count.
+    bench.set_character_errors(ErrorRates::all(1_000));
+    bench.advance(Duration::from_millis(3));
+    assert_eq!(&counters(&bench)[..2], [3, 0x80]);
+}
+
 /// Every FRL rate, with its `FRL_Rate` value.
 const RATES: [(HdmiForumFrl, u8); 6] = [
     (HdmiForumFrl::Rate3Gbps3Lanes, 1),
