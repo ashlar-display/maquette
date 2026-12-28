@@ -127,6 +127,13 @@ fn a_nack_partway_through_a_read_falls_on_its_address_byte() {
     // The sink sent nothing: its offset is where the write set it.
     bench.ddc().read(EDID, &mut buf[..1]).unwrap();
     assert_eq!(buf[0], 0x10);
+    // The same for a read with no write before it.
+    bench
+        .schedule(fail(NACK_DATA).at(Point::Partway { byte: 3 }))
+        .unwrap();
+    assert!(bench.ddc().read(EDID, &mut buf).is_err());
+    bench.ddc().read(EDID, &mut buf[..1]).unwrap();
+    assert_eq!(buf[0], 0x11);
 }
 
 #[test]
@@ -138,6 +145,14 @@ fn partway_past_the_last_byte_strikes_after() {
     let error = bench.ddc().write(SCDC, &[0x20, 0x03]).unwrap_err();
     assert_eq!(error.kind, NACK_DATA);
     assert_eq!(bench.sink().tmds_config(), Some(0x03));
+    // A read too: all of it goes out, so the offset has moved past it.
+    bench
+        .schedule(fail(NACK_DATA).at(Point::Partway { byte: 4 }))
+        .unwrap();
+    let mut buf = [0u8; 4];
+    assert!(bench.ddc().read(EDID, &mut buf).is_err());
+    bench.ddc().read(EDID, &mut buf[..1]).unwrap();
+    assert_eq!(buf[0], 4);
 }
 
 #[test]

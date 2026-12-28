@@ -430,6 +430,56 @@ fn the_default_lock_is_after_1_ms_and_lenient() {
 }
 
 #[test]
+fn a_preset_status_stays_set_when_the_lock_comes() {
+    let bench = bench(SinkConfig::new());
+    bench.preset_scdc(0x21, 0x01);
+    write_config(&bench, 0b11);
+    bench.set_line(SCRAMBLED_40);
+    bench.advance(ms(1));
+    assert_eq!(read_status(&bench), 1);
+    // The lock did come: losing it clears the status.
+    bench.set_line(Line::Off);
+    assert_eq!(read_status(&bench), 0);
+}
+
+#[test]
+fn the_enable_timeout_has_passed_at_the_deadline_itself() {
+    let bench = bench(SinkConfig::new().with_enable_timeout(Some(ms(100))));
+    bench.preset_scdc(0x20, 0x03);
+    bench.advance(ms(100));
+    assert_eq!(bench.sink().tmds_config(), Some(0x02));
+}
+
+#[test]
+fn a_strict_sink_takes_output_from_the_first_instant_it_may() {
+    let strict = SinkConfig::new().with_strict_lock(true);
+    // Output starting at the same instant as a write that keeps the ratio.
+    let bench = self::bench(strict);
+    bench.preset_scdc(0x20, 0x02);
+    bench.advance(ms(5));
+    bench.preset_scdc(0x20, 0x03);
+    bench.set_line(SCRAMBLED_40);
+    bench.advance(ms(1));
+    assert_eq!(read_status(&bench), 1);
+    // And exactly 1 ms after a write that changes it.
+    let bench = self::bench(strict);
+    bench.preset_scdc(0x20, 0x03);
+    bench.advance(ms(1));
+    bench.set_line(SCRAMBLED_40);
+    bench.advance(ms(1));
+    assert_eq!(read_status(&bench), 1);
+    // Output already running when the write comes is not taken, long after the ratio.
+    let bench = self::bench(strict);
+    write_config(&bench, 0b10);
+    bench.advance(ms(5));
+    bench.set_line(SCRAMBLED_40);
+    bench.advance(ms(5));
+    write_config(&bench, 0b11);
+    bench.advance(ms(5));
+    assert_eq!(read_status(&bench), 0);
+}
+
+#[test]
 fn only_a_write_that_sets_scrambling_enable_is_an_attempt() {
     // A clear of TMDS_Config, and an odd value to another register, are not attempts: the
     // one refusal is still there for the enabling write.

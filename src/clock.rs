@@ -161,10 +161,11 @@ impl Delay for &SimClock {
 /// `duration` in whole microseconds, rounded up, saturating at `u64::MAX`.
 const fn micros_rounded_up(duration: Duration) -> u64 {
     let micros = duration.as_nanos().div_ceil(1_000);
-    if micros > u64::MAX as u128 {
-        u64::MAX
-    } else {
+    // Nothing above the low 64 bits: it fits.
+    if micros >> 64 == 0 {
         micros as u64
+    } else {
+        u64::MAX
     }
 }
 

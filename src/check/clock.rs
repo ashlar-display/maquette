@@ -465,6 +465,29 @@ mod tests {
     }
 
     #[test]
+    fn a_reference_exactly_the_tolerance_behind_passes() {
+        // A 10 ms delay takes 10 ms on the clock and 5 ms on the reference.
+        struct Behind<'a>(&'a Broken);
+
+        impl Clock for Behind<'_> {
+            fn now(&self) -> Timestamp {
+                let time = self.0.time.get();
+                Timestamp::from_micros(if time == 1_000_000 {
+                    time
+                } else {
+                    time - 5_000
+                })
+            }
+        }
+
+        let clock = Broken::new(|t| t, |requested| requested);
+        ClockCheck::DEFAULT
+            .with_delays(&[Duration::from_millis(10)])
+            .run_with_reference(&clock, &mut &clock, &Behind(&clock), us(5_000))
+            .assert_ok();
+    }
+
+    #[test]
     fn a_clock_that_goes_backwards_fails() {
         // Each read is earlier than the last: the time counts down on every read.
         struct Backwards(Cell<u64>);

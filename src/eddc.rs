@@ -100,7 +100,8 @@ impl<'a> Eddc<'a> {
     fn next(&self, offset: u8) -> u8 {
         match self.block_boundary {
             BlockBoundary::Continue => offset.wrapping_add(1),
-            BlockBoundary::Wrap => (offset & 0x80) | (offset.wrapping_add(1) & 0x7F),
+            // The block bit and the offset within the block do not overlap: added.
+            BlockBoundary::Wrap => (offset & 0x80) + (offset.wrapping_add(1) & 0x7F),
         }
     }
 }

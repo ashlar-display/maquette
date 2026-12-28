@@ -437,4 +437,21 @@ mod tests {
         assert_eq!(none.push(note(1)), None);
         assert_eq!(none.overflow(), 1);
     }
+
+    #[test]
+    fn a_result_outside_the_kept_records_changes_none_that_shares_their_slot() {
+        // The dropped record's slot holds a later bus record.
+        let mut transcript = Transcript::<2>::new().keeping_newest();
+        let dropped = transcript.push(bus());
+        transcript.push(note(1));
+        transcript.push(bus());
+        transcript.set_result(dropped, Err(DdcErrorKind::Busy));
+        assert_eq!(transcript.get(1), Some(bus()));
+        // The number after the last shares the oldest record's slot.
+        let mut transcript = Transcript::<2>::new();
+        transcript.push(bus());
+        transcript.push(note(1));
+        transcript.set_result(Some(2), Err(DdcErrorKind::Busy));
+        assert_eq!(transcript.get(0), Some(bus()));
+    }
 }

@@ -33,30 +33,35 @@ use crate::transcript::{Actor, Event, Ignored};
 use hdmi_hal::HdmiForumFrl;
 use hdmi_hal::phy::{EqParams, LanePatterns, LtpPattern, TxFfeLevel};
 
+// Bit masks are written out, and fields that do not overlap are added, not ORed: no test can
+// tell `1 << 0` from `1 >> 0`, or a `|` of such fields from a `^`.
+
 /// `TMDS_Config` bit 0.
-const SCRAMBLING_ENABLE: u8 = 1 << 0;
+const SCRAMBLING_ENABLE: u8 = 0b0000_0001;
 /// `TMDS_Config` bit 1: the ratio is 1/40.
-const RATIO_40: u8 = 1 << 1;
+const RATIO_40: u8 = 0b0000_0010;
 /// `Scrambling_Status` bit 0.
-const STATUS: u8 = 1 << 0;
+const STATUS: u8 = 0b0000_0001;
 /// `Update_0` bit 0: `Status_Update`.
-const STATUS_UPDATE: u8 = 1 << 0;
+const STATUS_UPDATE: u8 = 0b0000_0001;
 /// `Update_0` bit 1: `CED_Update`.
-const CED_UPDATE: u8 = 1 << 1;
+const CED_UPDATE: u8 = 0b0000_0010;
 /// How often the sink checks its counters for `CED_Update`.
 const CED_CHECK: Duration = Duration::from_secs(1);
 /// `Status_Flags_0` bit 0: `Clock_Detected`.
-const CLOCK_DETECTED: u8 = 1 << 0;
+const CLOCK_DETECTED: u8 = 0b0000_0001;
 /// `Status_Flags_0` bits 1–3: lanes 0–2 locked.
 const LANES_LOCKED: u8 = 0b1110;
 /// `Status_Flags_0` bits 1–4: lanes 0–3 locked, in 4-lane FRL.
 const FOUR_LANES_LOCKED: u8 = 0b1_1110;
+/// `Status_Flags_0` bits 0–4: `Clock_Detected` and every lane's lock.
+const CLOCK_AND_LANES: u8 = CLOCK_DETECTED + FOUR_LANES_LOCKED;
 /// `Status_Flags_0` bit 6: `FLT_ready`.
-const FLT_READY: u8 = 1 << 6;
+const FLT_READY: u8 = 0b0100_0000;
 /// `Update_0` bit 4: `FRL_start`.
-const FRL_START: u8 = 1 << 4;
+const FRL_START: u8 = 0b0001_0000;
 /// `Update_0` bit 5: `FLT_update`.
-const FLT_UPDATE: u8 = 1 << 5;
+const FLT_UPDATE: u8 = 0b0010_0000;
 /// The LTP requests: lanes 0 and 1 in `Status_Flags_1`, lanes 2 and 3 in `Status_Flags_2`,
 /// the lower lane in bits 3:0.
 const LTP_REQ_01: u8 = 0x41;
@@ -71,9 +76,9 @@ const FLT_CLEAR_WAIT: Duration = Duration::from_millis(100);
 /// The most `FFE_Levels` (`Config_1` bits 7:4) the LTS:3 timeouts count.
 const FFE_LEVELS_MAX: u8 = 3;
 /// `Source_Test_Configuration` bit 5: `FLT_no_timeout`.
-const FLT_NO_TIMEOUT: u8 = 1 << 5;
+const FLT_NO_TIMEOUT: u8 = 0b0010_0000;
 /// `Config_0` bit 1: `FLT_no_retrain`.
-const FLT_NO_RETRAIN: u8 = 1 << 1;
+const FLT_NO_RETRAIN: u8 = 0b0000_0010;
 /// The highest `FRL_Rate` value that names a rate (12 Gbps, 4 lanes).
 const FRL_RATE_MAX: u8 = 6;
 /// The highest `FRL_Rate` value at 3 lanes (6 Gbps, 3 lanes).
@@ -123,9 +128,9 @@ const COUNTERS: [u8; 5] = [0x50, 0x52, 0x54, 0x57, 0x59];
 /// The Reed-Solomon corrections' index in [`COUNTERS`].
 const RS: usize = 4;
 /// `Update_0` bit 6: `RSED_Update`.
-const RSED_UPDATE: u8 = 1 << 6;
+const RSED_UPDATE: u8 = 0b0100_0000;
 /// A counter's high byte, bit 7: the count is valid.
-const CED_VALID: u8 = 1 << 7;
+const CED_VALID: u8 = 0b1000_0000;
 /// A counter's largest count, where it stays.
 const CED_MAX: u64 = 0x7FFF;
 /// A count in the unit the sink keeps it: millionths of an error, so that a rate in errors
@@ -455,6 +460,22 @@ impl Scdc {
         }
     }
 
+    /// Sets `bits` in `reg` as the sink, writing only if one of them was clear.
+    fn set_bits(&mut self, reg: u8, bits: u8, env: &mut Env<'_>) {
+        let value = self.get(reg);
+        if value | bits != value {
+            self.set(reg, value | bits, Actor::Sink, env);
+        }
+    }
+
+    /// Clears `bits` in `reg` as the sink, writing only if one of them was set.
+    fn clear_bits(&mut self, reg: u8, bits: u8, env: &mut Env<'_>) {
+        let value = self.get(reg);
+        if value & bits != 0 {
+            self.set(reg, value & !bits, Actor::Sink, env);
+        }
+    }
+
     /// A write of `Config_1` holding `config`: LTS:3 at its `FRL_Rate`, or legacy for 0.
     fn start_training(&mut self, config: u8, env: &mut Env<'_>) {
         let rate = config & 0x0F;
@@ -464,10 +485,7 @@ impl Scdc {
             self.post_requests([0; 4], false, env);
             return;
         }
-        let update = self.get(UPDATE_0);
-        if update & FRL_START != 0 {
-            self.set(UPDATE_0, update & !FRL_START, Actor::Sink, env);
-        }
+        self.clear_bits(UPDATE_0, FRL_START, env);
         self.training = Training::Requesting { rate };
         self.lts3_from = env.now();
         self.timeouts = 0;
@@ -486,17 +504,14 @@ impl Scdc {
             (LTP_REQ_01, [requests[0], requests[1]]),
             (LTP_REQ_23, [requests[2], requests[3]]),
         ] {
-            let value = (low & 0x0F) | (high << 4);
+            let value = (low & 0x0F) + (high << 4);
             if self.get(reg) != value {
                 self.set(reg, value, Actor::Sink, env);
             }
         }
-        let flags = self.get(UPDATE_0);
         if update {
             self.update_set_at = env.now();
-            if flags & FLT_UPDATE == 0 {
-                self.set(UPDATE_0, flags | FLT_UPDATE, Actor::Sink, env);
-            }
+            self.set_bits(UPDATE_0, FLT_UPDATE, env);
         }
     }
 
@@ -583,15 +598,14 @@ impl Scdc {
                 && !Self::lane_passes(lane, rate, posted, self.line, self.lanes_seen)
         });
         let levels = u32::from(self.ffe_levels);
-        if self.timeouts < levels {
+        if due > levels && failing.contains(&true) {
+            self.wanted = [LTP_RATE_CHANGE; 4];
+        } else {
             for (wanted, &failing) in self.wanted.iter_mut().zip(&failing) {
                 if failing {
                     *wanted = LTP_FFE_CHANGE;
                 }
             }
-        }
-        if due > levels && failing.contains(&true) {
-            self.wanted = [LTP_RATE_CHANGE; 4];
         }
         self.timeouts = due;
     }
@@ -652,10 +666,7 @@ impl Scdc {
         }
         if !self.flt_ready_shown {
             self.flt_ready_shown = true;
-            let flags = self.get(STATUS_FLAGS_0);
-            if flags & FLT_READY == 0 {
-                self.set(STATUS_FLAGS_0, flags | FLT_READY, Actor::Sink, env);
-            }
+            self.set_bits(STATUS_FLAGS_0, FLT_READY, env);
         }
         let Training::Passed { rate } = self.training else {
             return;
@@ -667,17 +678,14 @@ impl Scdc {
         };
         if start {
             self.training = Training::Started { rate };
-            self.set(UPDATE_0, update | FRL_START, Actor::Sink, env);
+            self.set_bits(UPDATE_0, FRL_START, env);
         }
     }
 
     /// The sink loses its lock by itself: the status clears, and the conditions begin to hold
     /// again from now.
     fn lose_lock(&mut self, env: &mut Env<'_>) {
-        let status = self.get(SCRAMBLING_STATUS);
-        if status & STATUS != 0 {
-            self.set(SCRAMBLING_STATUS, status & !STATUS, Actor::Sink, env);
-        }
+        self.clear_bits(SCRAMBLING_STATUS, STATUS, env);
         self.locked = false;
         self.lock_from = None;
     }
@@ -752,7 +760,10 @@ impl Scdc {
         let now = env.now();
         let line = env.line();
         if line != self.line {
-            if !same_lanes(self.line, line) {
+            // FRL lanes stay locked across an output change (video starts on locked
+            // lanes); a new rate or pattern leaves them undecodable, which unlocks them in
+            // `evaluate_flags`.
+            if !matches!((self.line, line), (Line::Frl { .. }, Line::Frl { .. })) {
                 self.lanes_from = None;
             }
             self.line = line;
@@ -798,14 +809,10 @@ impl Scdc {
         let locked = lock_from.is_some_and(|from| self.passed(from, now, self.reads));
         if locked != self.locked {
             self.locked = locked;
-            let status = self.get(SCRAMBLING_STATUS);
-            let to = if locked {
-                status | STATUS
+            if locked {
+                self.set_bits(SCRAMBLING_STATUS, STATUS, env);
             } else {
-                status & !STATUS
-            };
-            if to != status {
-                self.set(SCRAMBLING_STATUS, to, Actor::Sink, env);
+                self.clear_bits(SCRAMBLING_STATUS, STATUS, env);
             }
         }
         self.evaluate_training(env, reading == Some(UPDATE_0));
@@ -823,10 +830,7 @@ impl Scdc {
     /// but the counts they keep: they are skipped to the last.
     fn count_and_check(&mut self, env: &mut Env<'_>) {
         if self.pending_update != 0 {
-            let update = self.get(UPDATE_0);
-            if update | self.pending_update != update {
-                self.set(UPDATE_0, update | self.pending_update, Actor::Sink, env);
-            }
+            self.set_bits(UPDATE_0, self.pending_update, env);
             self.pending_update = 0;
         }
         self.count_and_check_to(env.now(), env);
@@ -908,7 +912,7 @@ impl Scdc {
                     Line::Frl { rate, .. } if frl_lanes(frl_value(rate)) == 4 => FOUR_LANES_LOCKED,
                     _ => LANES_LOCKED,
                 };
-                self.flags | lanes
+                self.flags + lanes
             }
             _ => self.flags,
         }
@@ -944,10 +948,7 @@ impl Scdc {
             self.pending_update |= set;
             return;
         }
-        let update = self.get(UPDATE_0);
-        if update | set != update {
-            self.set(UPDATE_0, update | set, Actor::Sink, env);
-        }
+        self.set_bits(UPDATE_0, set, env);
     }
 
     /// Counts the errors up to `now`, at the rates and on the counters counting since the
@@ -956,10 +957,7 @@ impl Scdc {
     /// A time before the last count (a byte's time runs ahead of the transaction's start)
     /// counts nothing.
     fn count_errors(&mut self, now: Timestamp) {
-        if let Some(due) = self
-            .lock_due()
-            .filter(|&due| self.counted_to < due && due <= now)
-        {
+        if let Some(due) = self.lock_due().filter(|&due| due <= now) {
             self.count_span(due, self.flags);
         }
         self.count_span(now, self.flags_at(now));
@@ -1005,7 +1003,7 @@ impl Scdc {
             };
             let at = usize::from(low - CED);
             bytes[at] = count_low;
-            bytes[at + 1] = count_high | valid;
+            bytes[at + 1] = count_high + valid;
         }
         let rate = self.get(CONFIG_1) & 0x0F;
         let four_lanes = (1..=FRL_RATE_MAX).contains(&rate) && frl_lanes(rate) == 4;
@@ -1092,20 +1090,19 @@ impl Scdc {
             self.flag_reads = self.flag_reads.saturating_add(1);
         }
         let locked = lanes_from.is_some_and(|from| self.passed(from, now, self.flag_reads));
-        let flags = if clock { CLOCK_DETECTED } else { 0 } | if locked { lanes } else { 0 };
+        let flags = if clock { CLOCK_DETECTED } else { 0 } + if locked { lanes } else { 0 };
         if flags == self.flags {
             return;
         }
         self.flags = flags;
         let held = self.get(STATUS_FLAGS_0);
-        let to = (held & !(CLOCK_DETECTED | FOUR_LANES_LOCKED)) | flags;
+        let to = (held & !CLOCK_AND_LANES) + flags;
         if to == held {
             return;
         }
         self.set(STATUS_FLAGS_0, to, Actor::Sink, env);
-        let update = self.get(UPDATE_0);
-        if self.status_update == StatusUpdate::OnChange && update & STATUS_UPDATE == 0 {
-            self.set(UPDATE_0, update | STATUS_UPDATE, Actor::Sink, env);
+        if self.status_update == StatusUpdate::OnChange {
+            self.set_bits(UPDATE_0, STATUS_UPDATE, env);
         }
     }
 
@@ -1194,22 +1191,6 @@ const fn frl_value(rate: HdmiForumFrl) -> u8 {
         HdmiForumFrl::Rate10Gbps4Lanes => 5,
         HdmiForumFrl::Rate12Gbps4Lanes => FRL_RATE_MAX,
         _ => 0,
-    }
-}
-
-/// Whether the lanes carry the same signal on `a` and on `b`, so their locks hold: in FRL,
-/// the same rate and patterns, whatever the output (video starts on locked lanes).
-fn same_lanes(a: Line, b: Line) -> bool {
-    match (a, b) {
-        (
-            Line::Frl { rate, patterns, .. },
-            Line::Frl {
-                rate: other_rate,
-                patterns: other_patterns,
-                ..
-            },
-        ) => rate == other_rate && patterns == other_patterns,
-        _ => a == b,
     }
 }
 
@@ -1442,6 +1423,33 @@ mod tests {
         ] {
             assert_eq!(role(reg), Role::Sink, "{reg:#04x}");
         }
+    }
+
+    #[test]
+    fn a_check_can_set_a_flag_only_for_a_counter_that_can_raise_one() {
+        let at = Timestamp::from_micros(0);
+        // Lane 0 alone locked, with errors: its count rises and CED_Update is clear.
+        let mut scdc = Scdc::new(&SinkConfig::new()).unwrap();
+        scdc.flags = 1 << 1;
+        scdc.errors = ErrorRates::NONE.with_lane0(1);
+        assert!(scdc.check_can_set(at));
+        // The flag is set, held back, or both.
+        for (written, pending) in [(CED_UPDATE, 0), (0, CED_UPDATE), (CED_UPDATE, CED_UPDATE)] {
+            scdc.regs[usize::from(UPDATE_0)] = written;
+            scdc.pending_update = pending;
+            assert!(!scdc.check_can_set(at), "{written:#04x}, {pending:#04x}");
+        }
+        scdc.regs[usize::from(UPDATE_0)] = 0;
+        scdc.pending_update = 0;
+        // Each other condition alone: no errors, a full counter, no lock.
+        scdc.errors = ErrorRates::NONE;
+        assert!(!scdc.check_can_set(at), "no errors");
+        scdc.errors = ErrorRates::NONE.with_lane0(1);
+        scdc.ced[0] = CED_MAX * CED_UNIT;
+        assert!(!scdc.check_can_set(at), "a full counter");
+        scdc.ced[0] = 0;
+        scdc.flags = 0;
+        assert!(!scdc.check_can_set(at), "no lane locked");
     }
 
     #[test]

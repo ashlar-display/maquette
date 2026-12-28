@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The README says releases are built and attested**, where it still said they will be.
 - **`doc/architecture.md` describes the sink's FRL responses**, where it still said they had
   not arrived.
+- **The sink no longer records an `Update_0` write that changes nothing** when it starts FRL
+  with `FRL_start` already set by a preset.
 
 ### Internal
 
