@@ -455,6 +455,22 @@ impl Scdc {
         }
     }
 
+    /// Sets `bits` in `reg` as the sink, writing only if one of them was clear.
+    fn set_bits(&mut self, reg: u8, bits: u8, env: &mut Env<'_>) {
+        let value = self.get(reg);
+        if value | bits != value {
+            self.set(reg, value | bits, Actor::Sink, env);
+        }
+    }
+
+    /// Clears `bits` in `reg` as the sink, writing only if one of them was set.
+    fn clear_bits(&mut self, reg: u8, bits: u8, env: &mut Env<'_>) {
+        let value = self.get(reg);
+        if value & bits != 0 {
+            self.set(reg, value & !bits, Actor::Sink, env);
+        }
+    }
+
     /// A write of `Config_1` holding `config`: LTS:3 at its `FRL_Rate`, or legacy for 0.
     fn start_training(&mut self, config: u8, env: &mut Env<'_>) {
         let rate = config & 0x0F;
@@ -464,10 +480,7 @@ impl Scdc {
             self.post_requests([0; 4], false, env);
             return;
         }
-        let update = self.get(UPDATE_0);
-        if update & FRL_START != 0 {
-            self.set(UPDATE_0, update & !FRL_START, Actor::Sink, env);
-        }
+        self.clear_bits(UPDATE_0, FRL_START, env);
         self.training = Training::Requesting { rate };
         self.lts3_from = env.now();
         self.timeouts = 0;
@@ -491,12 +504,9 @@ impl Scdc {
                 self.set(reg, value, Actor::Sink, env);
             }
         }
-        let flags = self.get(UPDATE_0);
         if update {
             self.update_set_at = env.now();
-            if flags & FLT_UPDATE == 0 {
-                self.set(UPDATE_0, flags | FLT_UPDATE, Actor::Sink, env);
-            }
+            self.set_bits(UPDATE_0, FLT_UPDATE, env);
         }
     }
 
@@ -651,10 +661,7 @@ impl Scdc {
         }
         if !self.flt_ready_shown {
             self.flt_ready_shown = true;
-            let flags = self.get(STATUS_FLAGS_0);
-            if flags & FLT_READY == 0 {
-                self.set(STATUS_FLAGS_0, flags | FLT_READY, Actor::Sink, env);
-            }
+            self.set_bits(STATUS_FLAGS_0, FLT_READY, env);
         }
         let Training::Passed { rate } = self.training else {
             return;
@@ -666,17 +673,14 @@ impl Scdc {
         };
         if start {
             self.training = Training::Started { rate };
-            self.set(UPDATE_0, update | FRL_START, Actor::Sink, env);
+            self.set_bits(UPDATE_0, FRL_START, env);
         }
     }
 
     /// The sink loses its lock by itself: the status clears, and the conditions begin to hold
     /// again from now.
     fn lose_lock(&mut self, env: &mut Env<'_>) {
-        let status = self.get(SCRAMBLING_STATUS);
-        if status & STATUS != 0 {
-            self.set(SCRAMBLING_STATUS, status & !STATUS, Actor::Sink, env);
-        }
+        self.clear_bits(SCRAMBLING_STATUS, STATUS, env);
         self.locked = false;
         self.lock_from = None;
     }
@@ -800,14 +804,10 @@ impl Scdc {
         let locked = lock_from.is_some_and(|from| self.passed(from, now, self.reads));
         if locked != self.locked {
             self.locked = locked;
-            let status = self.get(SCRAMBLING_STATUS);
-            let to = if locked {
-                status | STATUS
+            if locked {
+                self.set_bits(SCRAMBLING_STATUS, STATUS, env);
             } else {
-                status & !STATUS
-            };
-            if to != status {
-                self.set(SCRAMBLING_STATUS, to, Actor::Sink, env);
+                self.clear_bits(SCRAMBLING_STATUS, STATUS, env);
             }
         }
         self.evaluate_training(env, reading == Some(UPDATE_0));
@@ -825,10 +825,7 @@ impl Scdc {
     /// but the counts they keep: they are skipped to the last.
     fn count_and_check(&mut self, env: &mut Env<'_>) {
         if self.pending_update != 0 {
-            let update = self.get(UPDATE_0);
-            if update | self.pending_update != update {
-                self.set(UPDATE_0, update | self.pending_update, Actor::Sink, env);
-            }
+            self.set_bits(UPDATE_0, self.pending_update, env);
             self.pending_update = 0;
         }
         self.count_and_check_to(env.now(), env);
@@ -946,10 +943,7 @@ impl Scdc {
             self.pending_update |= set;
             return;
         }
-        let update = self.get(UPDATE_0);
-        if update | set != update {
-            self.set(UPDATE_0, update | set, Actor::Sink, env);
-        }
+        self.set_bits(UPDATE_0, set, env);
     }
 
     /// Counts the errors up to `now`, at the rates and on the counters counting since the
@@ -1102,9 +1096,8 @@ impl Scdc {
             return;
         }
         self.set(STATUS_FLAGS_0, to, Actor::Sink, env);
-        let update = self.get(UPDATE_0);
-        if self.status_update == StatusUpdate::OnChange && update & STATUS_UPDATE == 0 {
-            self.set(UPDATE_0, update | STATUS_UPDATE, Actor::Sink, env);
+        if self.status_update == StatusUpdate::OnChange {
+            self.set_bits(UPDATE_0, STATUS_UPDATE, env);
         }
     }
 
