@@ -437,6 +437,9 @@ fn a_preset_status_stays_set_when_the_lock_comes() {
     bench.set_line(SCRAMBLED_40);
     bench.advance(ms(1));
     assert_eq!(read_status(&bench), 1);
+    // The lock did come: losing it clears the status.
+    bench.set_line(Line::Off);
+    assert_eq!(read_status(&bench), 0);
 }
 
 #[test]

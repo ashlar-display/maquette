@@ -876,7 +876,7 @@ fn frl_start_waits_for_the_lanes_to_lock() {
 }
 
 #[test]
-fn a_preset_frl_start_is_left_set_when_the_sink_starts() {
+fn a_preset_frl_start_is_not_written_again_when_the_sink_starts() {
     let bench = Bench::new(FRL_SINK, &[]).unwrap();
     train_to_patterns(&bench, HdmiForumFrl::Rate6Gbps4Lanes, 0x03);
     bench.advance(MS);
@@ -884,6 +884,7 @@ fn a_preset_frl_start_is_left_set_when_the_sink_starts() {
     bench.advance(MS);
     bench.preset_scdc(0x10, 0x10);
     assert_eq!(training(&bench).0 & 0x10, 0x10);
+    assert_eq!(unchanged_sink_writes(&bench), []);
 }
 
 #[test]
