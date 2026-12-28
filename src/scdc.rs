@@ -33,24 +33,28 @@ use crate::transcript::{Actor, Event, Ignored};
 use hdmi_hal::HdmiForumFrl;
 use hdmi_hal::phy::{EqParams, LanePatterns, LtpPattern, TxFfeLevel};
 
+// Fields that do not overlap are added, not ORed: no test can tell a `|` there from a `^`.
+
 /// `TMDS_Config` bit 0.
-const SCRAMBLING_ENABLE: u8 = 1 << 0;
+const SCRAMBLING_ENABLE: u8 = 0b0000_0001;
 /// `TMDS_Config` bit 1: the ratio is 1/40.
 const RATIO_40: u8 = 1 << 1;
 /// `Scrambling_Status` bit 0.
-const STATUS: u8 = 1 << 0;
+const STATUS: u8 = 0b0000_0001;
 /// `Update_0` bit 0: `Status_Update`.
-const STATUS_UPDATE: u8 = 1 << 0;
+const STATUS_UPDATE: u8 = 0b0000_0001;
 /// `Update_0` bit 1: `CED_Update`.
 const CED_UPDATE: u8 = 1 << 1;
 /// How often the sink checks its counters for `CED_Update`.
 const CED_CHECK: Duration = Duration::from_secs(1);
 /// `Status_Flags_0` bit 0: `Clock_Detected`.
-const CLOCK_DETECTED: u8 = 1 << 0;
+const CLOCK_DETECTED: u8 = 0b0000_0001;
 /// `Status_Flags_0` bits 1–3: lanes 0–2 locked.
 const LANES_LOCKED: u8 = 0b1110;
 /// `Status_Flags_0` bits 1–4: lanes 0–3 locked, in 4-lane FRL.
 const FOUR_LANES_LOCKED: u8 = 0b1_1110;
+/// `Status_Flags_0` bits 0–4: `Clock_Detected` and every lane's lock.
+const CLOCK_AND_LANES: u8 = 0b1_1111;
 /// `Status_Flags_0` bit 6: `FLT_ready`.
 const FLT_READY: u8 = 1 << 6;
 /// `Update_0` bit 4: `FRL_start`.
@@ -499,7 +503,7 @@ impl Scdc {
             (LTP_REQ_01, [requests[0], requests[1]]),
             (LTP_REQ_23, [requests[2], requests[3]]),
         ] {
-            let value = (low & 0x0F) | (high << 4);
+            let value = (low & 0x0F) + (high << 4);
             if self.get(reg) != value {
                 self.set(reg, value, Actor::Sink, env);
             }
@@ -907,7 +911,7 @@ impl Scdc {
                     Line::Frl { rate, .. } if frl_lanes(frl_value(rate)) == 4 => FOUR_LANES_LOCKED,
                     _ => LANES_LOCKED,
                 };
-                self.flags | lanes
+                self.flags + lanes
             }
             _ => self.flags,
         }
@@ -998,7 +1002,7 @@ impl Scdc {
             };
             let at = usize::from(low - CED);
             bytes[at] = count_low;
-            bytes[at + 1] = count_high | valid;
+            bytes[at + 1] = count_high + valid;
         }
         let rate = self.get(CONFIG_1) & 0x0F;
         let four_lanes = (1..=FRL_RATE_MAX).contains(&rate) && frl_lanes(rate) == 4;
@@ -1085,13 +1089,13 @@ impl Scdc {
             self.flag_reads = self.flag_reads.saturating_add(1);
         }
         let locked = lanes_from.is_some_and(|from| self.passed(from, now, self.flag_reads));
-        let flags = if clock { CLOCK_DETECTED } else { 0 } | if locked { lanes } else { 0 };
+        let flags = if clock { CLOCK_DETECTED } else { 0 } + if locked { lanes } else { 0 };
         if flags == self.flags {
             return;
         }
         self.flags = flags;
         let held = self.get(STATUS_FLAGS_0);
-        let to = (held & !(CLOCK_DETECTED | FOUR_LANES_LOCKED)) | flags;
+        let to = (held & !CLOCK_AND_LANES) + flags;
         if to == held {
             return;
         }

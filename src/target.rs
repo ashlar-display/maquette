@@ -68,9 +68,7 @@ pub trait Target {
 
     /// A bench event that is not a transaction: time moved, HPD or the line changed. Does
     /// nothing by default.
-    fn update(&mut self, env: &mut Env<'_>) {
-        let _ = env;
-    }
+    fn update(&mut self, _env: &mut Env<'_>) {}
 }
 
 /// One operation of a transaction.
