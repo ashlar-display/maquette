@@ -33,18 +33,19 @@ use crate::transcript::{Actor, Event, Ignored};
 use hdmi_hal::HdmiForumFrl;
 use hdmi_hal::phy::{EqParams, LanePatterns, LtpPattern, TxFfeLevel};
 
-// Fields that do not overlap are added, not ORed: no test can tell a `|` there from a `^`.
+// Bit masks are written out, and fields that do not overlap are added, not ORed: no test can
+// tell `1 << 0` from `1 >> 0`, or a `|` of such fields from a `^`.
 
 /// `TMDS_Config` bit 0.
 const SCRAMBLING_ENABLE: u8 = 0b0000_0001;
 /// `TMDS_Config` bit 1: the ratio is 1/40.
-const RATIO_40: u8 = 1 << 1;
+const RATIO_40: u8 = 0b0000_0010;
 /// `Scrambling_Status` bit 0.
 const STATUS: u8 = 0b0000_0001;
 /// `Update_0` bit 0: `Status_Update`.
 const STATUS_UPDATE: u8 = 0b0000_0001;
 /// `Update_0` bit 1: `CED_Update`.
-const CED_UPDATE: u8 = 1 << 1;
+const CED_UPDATE: u8 = 0b0000_0010;
 /// How often the sink checks its counters for `CED_Update`.
 const CED_CHECK: Duration = Duration::from_secs(1);
 /// `Status_Flags_0` bit 0: `Clock_Detected`.
@@ -54,13 +55,13 @@ const LANES_LOCKED: u8 = 0b1110;
 /// `Status_Flags_0` bits 1–4: lanes 0–3 locked, in 4-lane FRL.
 const FOUR_LANES_LOCKED: u8 = 0b1_1110;
 /// `Status_Flags_0` bits 0–4: `Clock_Detected` and every lane's lock.
-const CLOCK_AND_LANES: u8 = 0b1_1111;
+const CLOCK_AND_LANES: u8 = CLOCK_DETECTED + FOUR_LANES_LOCKED;
 /// `Status_Flags_0` bit 6: `FLT_ready`.
-const FLT_READY: u8 = 1 << 6;
+const FLT_READY: u8 = 0b0100_0000;
 /// `Update_0` bit 4: `FRL_start`.
-const FRL_START: u8 = 1 << 4;
+const FRL_START: u8 = 0b0001_0000;
 /// `Update_0` bit 5: `FLT_update`.
-const FLT_UPDATE: u8 = 1 << 5;
+const FLT_UPDATE: u8 = 0b0010_0000;
 /// The LTP requests: lanes 0 and 1 in `Status_Flags_1`, lanes 2 and 3 in `Status_Flags_2`,
 /// the lower lane in bits 3:0.
 const LTP_REQ_01: u8 = 0x41;
@@ -75,9 +76,9 @@ const FLT_CLEAR_WAIT: Duration = Duration::from_millis(100);
 /// The most `FFE_Levels` (`Config_1` bits 7:4) the LTS:3 timeouts count.
 const FFE_LEVELS_MAX: u8 = 3;
 /// `Source_Test_Configuration` bit 5: `FLT_no_timeout`.
-const FLT_NO_TIMEOUT: u8 = 1 << 5;
+const FLT_NO_TIMEOUT: u8 = 0b0010_0000;
 /// `Config_0` bit 1: `FLT_no_retrain`.
-const FLT_NO_RETRAIN: u8 = 1 << 1;
+const FLT_NO_RETRAIN: u8 = 0b0000_0010;
 /// The highest `FRL_Rate` value that names a rate (12 Gbps, 4 lanes).
 const FRL_RATE_MAX: u8 = 6;
 /// The highest `FRL_Rate` value at 3 lanes (6 Gbps, 3 lanes).
@@ -127,9 +128,9 @@ const COUNTERS: [u8; 5] = [0x50, 0x52, 0x54, 0x57, 0x59];
 /// The Reed-Solomon corrections' index in [`COUNTERS`].
 const RS: usize = 4;
 /// `Update_0` bit 6: `RSED_Update`.
-const RSED_UPDATE: u8 = 1 << 6;
+const RSED_UPDATE: u8 = 0b0100_0000;
 /// A counter's high byte, bit 7: the count is valid.
-const CED_VALID: u8 = 1 << 7;
+const CED_VALID: u8 = 0b1000_0000;
 /// A counter's largest count, where it stays.
 const CED_MAX: u64 = 0x7FFF;
 /// A count in the unit the sink keeps it: millionths of an error, so that a rate in errors
