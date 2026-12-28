@@ -583,15 +583,14 @@ impl Scdc {
                 && !Self::lane_passes(lane, rate, posted, self.line, self.lanes_seen)
         });
         let levels = u32::from(self.ffe_levels);
-        if self.timeouts < levels {
+        if due > levels && failing.contains(&true) {
+            self.wanted = [LTP_RATE_CHANGE; 4];
+        } else {
             for (wanted, &failing) in self.wanted.iter_mut().zip(&failing) {
                 if failing {
                     *wanted = LTP_FFE_CHANGE;
                 }
             }
-        }
-        if due > levels && failing.contains(&true) {
-            self.wanted = [LTP_RATE_CHANGE; 4];
         }
         self.timeouts = due;
     }
@@ -752,7 +751,10 @@ impl Scdc {
         let now = env.now();
         let line = env.line();
         if line != self.line {
-            if !same_lanes(self.line, line) {
+            // FRL lanes stay locked across an output change (video starts on locked
+            // lanes); a new rate or pattern leaves them undecodable, which unlocks them in
+            // `evaluate_flags`.
+            if !matches!((self.line, line), (Line::Frl { .. }, Line::Frl { .. })) {
                 self.lanes_from = None;
             }
             self.line = line;
@@ -956,10 +958,7 @@ impl Scdc {
     /// A time before the last count (a byte's time runs ahead of the transaction's start)
     /// counts nothing.
     fn count_errors(&mut self, now: Timestamp) {
-        if let Some(due) = self
-            .lock_due()
-            .filter(|&due| self.counted_to < due && due <= now)
-        {
+        if let Some(due) = self.lock_due().filter(|&due| due <= now) {
             self.count_span(due, self.flags);
         }
         self.count_span(now, self.flags_at(now));
@@ -1194,22 +1193,6 @@ const fn frl_value(rate: HdmiForumFrl) -> u8 {
         HdmiForumFrl::Rate10Gbps4Lanes => 5,
         HdmiForumFrl::Rate12Gbps4Lanes => FRL_RATE_MAX,
         _ => 0,
-    }
-}
-
-/// Whether the lanes carry the same signal on `a` and on `b`, so their locks hold: in FRL,
-/// the same rate and patterns, whatever the output (video starts on locked lanes).
-fn same_lanes(a: Line, b: Line) -> bool {
-    match (a, b) {
-        (
-            Line::Frl { rate, patterns, .. },
-            Line::Frl {
-                rate: other_rate,
-                patterns: other_patterns,
-                ..
-            },
-        ) => rate == other_rate && patterns == other_patterns,
-        _ => a == b,
     }
 }
 

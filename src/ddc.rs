@@ -67,7 +67,6 @@ impl<'b> Ddc<'b> {
     fn run_serialized(&self, record: BusRecord, ops: &mut [Operation<'_>]) -> Result<(), BusError> {
         let strike = self.core.strike(&record);
         self.core.run_actions(true);
-        let data: usize = ops.iter().map(Operation::len).sum();
         // The result, and how many bytes went out (`None`: nothing, the adapter is gone).
         let (result, wire_bytes) = match strike {
             Some(
@@ -86,7 +85,7 @@ impl<'b> Ddc<'b> {
                     point: Point::Partway { byte },
                     ..
                 },
-            ) if usize::from(byte) < data => {
+            ) => {
                 let byte = match strike.effect {
                     // The host acknowledges each byte it reads, so a NACK cannot fall in a
                     // read's data (DDC/CI 1.1 §1.6): it falls on the read's address byte.
@@ -144,35 +143,27 @@ impl<'b> Ddc<'b> {
     }
 }
 
-/// Where data byte `byte`, counted across the operations, is cut for a NACK: at the start of
-/// its operation's data when it falls in a read, as is.
+/// Where data byte `byte`, counted across the operations, is cut for a NACK: a read is the
+/// last operation, so a byte in its data cuts at its start; any other, as is.
 fn read_start(ops: &[Operation<'_>], byte: usize) -> usize {
-    let mut before = 0;
-    for op in ops {
-        let len = op.len();
-        if byte < before + len {
-            return match op {
-                Operation::Read { .. } => before,
-                Operation::Write { .. } => byte,
-            };
-        }
-        before += len;
-    }
-    byte
+    let data: usize = ops.iter().map(Operation::len).sum();
+    let written: usize = ops
+        .iter()
+        .filter(|op| matches!(op, Operation::Write { .. }))
+        .map(Operation::len)
+        .sum();
+    if byte < data { byte.min(written) } else { byte }
 }
 
-/// XORs read byte `byte`, counted across the operations' read data, with `xor`, if the
-/// reads reach it.
+/// XORs byte `byte` of the read's data with `xor`, if there is a read and it reaches it. A
+/// transaction has at most one.
 fn corrupt(ops: &mut [Operation<'_>], byte: usize, xor: u8) {
-    let mut left = byte;
-    for op in ops.iter_mut() {
-        if let Operation::Read { buf, .. } = op {
-            if let Some(target) = buf.get_mut(left) {
-                *target ^= xor;
-                return;
-            }
-            left -= buf.len();
-        }
+    let read = ops.iter_mut().find_map(|op| match op {
+        Operation::Read { buf, .. } => Some(buf),
+        Operation::Write { .. } => None,
+    });
+    if let Some(target) = read.and_then(|buf| buf.get_mut(byte)) {
+        *target ^= xor;
     }
 }
 
