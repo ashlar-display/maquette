@@ -1445,6 +1445,33 @@ mod tests {
     }
 
     #[test]
+    fn a_check_can_set_a_flag_only_for_a_counter_that_can_raise_one() {
+        let at = Timestamp::from_micros(0);
+        // Lane 0 alone locked, with errors: its count rises and CED_Update is clear.
+        let mut scdc = Scdc::new(&SinkConfig::new()).unwrap();
+        scdc.flags = 1 << 1;
+        scdc.errors = ErrorRates::NONE.with_lane0(1);
+        assert!(scdc.check_can_set(at));
+        // The flag is set, held back, or both.
+        for (written, pending) in [(CED_UPDATE, 0), (0, CED_UPDATE), (CED_UPDATE, CED_UPDATE)] {
+            scdc.regs[usize::from(UPDATE_0)] = written;
+            scdc.pending_update = pending;
+            assert!(!scdc.check_can_set(at), "{written:#04x}, {pending:#04x}");
+        }
+        scdc.regs[usize::from(UPDATE_0)] = 0;
+        scdc.pending_update = 0;
+        // Each other condition alone: no errors, a full counter, no lock.
+        scdc.errors = ErrorRates::NONE;
+        assert!(!scdc.check_can_set(at), "no errors");
+        scdc.errors = ErrorRates::NONE.with_lane0(1);
+        scdc.ced[0] = CED_MAX * CED_UNIT;
+        assert!(!scdc.check_can_set(at), "a full counter");
+        scdc.ced[0] = 0;
+        scdc.flags = 0;
+        assert!(!scdc.check_can_set(at), "no lane locked");
+    }
+
+    #[test]
     fn no_register_file_without_scdc() {
         assert!(Scdc::new(&SinkConfig::new().without_scdc()).is_none());
     }
